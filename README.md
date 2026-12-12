@@ -267,12 +267,13 @@ with a debug key: Android asks to confirm the install.
   granted, an event shows a small **live window** over the current app; otherwise it posts a
   notification. The foreground service keeps listening in the background and restarts after
   boot; tapping the window or notification opens the camera. A camera already open full
-  screen is not interrupted. The built-in catalog covers the C700 (China/global) and
-  4C 3.5K; the C700 has a native baby-cry event, the 4C 3.5K reports abnormal sound (choose
-  **Loud sound** there). `docs/alerts.md` has the setup, the catalog and the limits.
+  screen is not interrupted. The event catalog is data in
+  `android/app/src/main/assets/camera_events.json`, keyed by model and MIoT `siid`/`eiid`;
+  a model not in that file still streams, but its events are ignored for alerts until its
+  entry is added. `docs/alerts.md` has the setup, the catalog format and the limits.
 - **Live view:** quality 2.5K / 720p / SD (2.5K uses the software decoder on phones whose
   hardware H.265 decoder stops at 1080p), pan/tilt (buttons, drag the picture, the remote's
-  arrows; C700 and 4C 3.5K also have a virtual D-pad and accept a drag in the alert popup),
+  arrows; pan/tilt models also show a virtual D-pad and accept a drag in the alert popup),
   zoom, points 1–3 (keys 1–3), spotlight, night mode, **sound** of the camera
   microphone (the speaker button, key M; off by default, remembered).
 - **Home screen widget** "Camera picture": the last picture of a camera, resizable (hold
