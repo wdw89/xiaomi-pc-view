@@ -260,9 +260,20 @@ with a debug key: Android asks to confirm the install.
   scan it with the phone, no e-mail codes), or **Import from the PC**: pick the
   `~/.config/xiaomi-cam-viewer/go2rtc.yaml` file of the desktop app (the Mi account and all
   cameras, also IP cameras), or add an IP camera by its address.
+- **Camera alerts:** **Menu → Camera alerts** turns on Xiaomi cloud MQTT alerts for the
+  cameras you select. Authorize with the native QR code (phone: Mi Home → + → Scan) or the
+  password page, choose baby cry / person / motion / loud sound / pet, and the cooldown
+  (off / 30 s / 1 / 2 / 5 min). While the screen is on and "display over other apps" is
+  granted, an event shows a small **live window** over the current app; otherwise it posts a
+  notification. The foreground service keeps listening in the background and restarts after
+  boot; tapping the window or notification opens the camera. A camera already open full
+  screen is not interrupted. The built-in catalog covers the C700 (China/global) and
+  4C 3.5K; the C700 has a native baby-cry event, the 4C 3.5K reports abnormal sound (choose
+  **Loud sound** there). `docs/alerts.md` has the setup, the catalog and the limits.
 - **Live view:** quality 2.5K / 720p / SD (2.5K uses the software decoder on phones whose
   hardware H.265 decoder stops at 1080p), pan/tilt (buttons, drag the picture, the remote's
-  arrows), zoom, points 1–3 (keys 1–3), spotlight, night mode, **sound** of the camera
+  arrows; C700 and 4C 3.5K also have a virtual D-pad and accept a drag in the alert popup),
+  zoom, points 1–3 (keys 1–3), spotlight, night mode, **sound** of the camera
   microphone (the speaker button, key M; off by default, remembered).
 - **Home screen widget** "Camera picture": the last picture of a camera, resizable (hold
   the widget and drag its edges). Pick the camera and the refresh (by hand, every 15 / 30 /
