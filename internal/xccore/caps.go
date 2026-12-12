@@ -61,9 +61,8 @@ func CameraCaps(name string) Caps {
 	model := SourceParam(src, "model")
 	spec := SpecForModel(model)
 	if spec == nil {
-		// no spec mapped (models.go): the property ids may be other features on this
-		// model, so it gets the video only
-		CapsCache.Store(name, c)
+		// No spec mapped (models.go): the property ids may be other features on this model,
+		// so it gets the video only. Don't cache: an automatic lookup may succeed later.
 		return c
 	}
 	c.Zoom = zoomModels[model]

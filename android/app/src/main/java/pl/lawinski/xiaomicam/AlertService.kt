@@ -95,6 +95,10 @@ class AlertService : Service() {
             val c = CameraMqttClient(applicationContext, cameras) { camera, event -> handle(camera, event) }
             client = c
             c.start()
+            // Unknown models: add their siid/eiid -> kind map from the public MIoT spec. The
+            // MQTT connection starts now; events before the fetch finishes stay unknown.
+            val models = cameras.map { it.model }
+            scope.launch(Dispatchers.IO) { AlertCatalog.refresh(applicationContext, models) }
         }
     }
 

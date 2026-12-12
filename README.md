@@ -267,13 +267,15 @@ with a debug key: Android asks to confirm the install.
   granted, an event shows a small **live window** over the current app; otherwise it posts a
   notification. The foreground service keeps listening in the background and restarts after
   boot; tapping the window or notification opens the camera. A camera already open full
-  screen is not interrupted. The event catalog is data in
-  `android/app/src/main/assets/camera_events.json`, keyed by model and MIoT `siid`/`eiid`;
-  a model not in that file still streams, but its events are ignored for alerts until its
-  entry is added. `docs/alerts.md` has the setup, the catalog format and the limits.
+  screen is not interrupted. The event catalog starts with
+  `android/app/src/main/assets/camera_events.json` and is completed at runtime from the public
+  MIoT spec for a model not listed there (the fetched map is cached on the device). If the
+  lookup fails offline, the model still streams, but its events stay unknown.
+  `docs/alerts.md` has the setup, the catalog format and the limits.
 - **Live view:** quality 2.5K / 720p / SD (2.5K uses the software decoder on phones whose
   hardware H.265 decoder stops at 1080p), pan/tilt (buttons, drag the picture, the remote's
-  arrows; pan/tilt models also show a virtual D-pad and accept a drag in the alert popup),
+  arrows; pan/tilt models also show a virtual D-pad and accept a drag in the alert popup;
+  a model not in the built-in list gets its `ptz-camera` looked up in the public MIoT spec),
   zoom, points 1–3 (keys 1–3), spotlight, night mode, **sound** of the camera
   microphone (the speaker button, key M; off by default, remembered).
 - **Home screen widget** "Camera picture": the last picture of a camera, resizable (hold

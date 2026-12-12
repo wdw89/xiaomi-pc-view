@@ -1,6 +1,11 @@
 package pl.lawinski.xiaomicam
 
 import android.content.Context
+import android.util.Log
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** The event kinds the camera alert catalog knows how to present. */
@@ -25,22 +30,78 @@ data class AlertEvent(
 )
 
 /**
- * Camera model -> siid/eiid -> alert kind, from assets/camera_events.json. A model or triple
- * that is not in the file is unknown and must not be guessed: the C700 China and global
- * variants use different ids for the same baby-cry event.
+ * Camera model -> siid/eiid -> alert kind. The catalog starts with assets/camera_events.json
+ * and is completed at runtime from the public MIoT spec for models that are not listed there
+ * (https://home.miot-spec.com/api/spec/<model>). A model or triple that is still unknown is
+ * never guessed: the same event has different ids on different models.
  */
 class AlertCatalog private constructor(
-    private val models: Map<String, Map<Pair<Int, Int>, AlertKind>>,
+    initial: Map<String, Map<Pair<Int, Int>, AlertKind>>,
 ) {
-    fun kind(model: String, siid: Int, eiid: Int): AlertKind? = models[model]?.get(siid to eiid)
+    @Volatile private var models = initial
+
+    fun kind(model: String, siid: Int, eiid: Int): AlertKind? =
+        models[model]?.get(siid to eiid)
+
+    fun hasModel(model: String): Boolean = models.containsKey(model)
+
+    @Synchronized
+    fun put(model: String, events: Map<Pair<Int, Int>, AlertKind>) {
+        models = models + (model to events)
+    }
+
+    fun snapshot(): Map<String, Map<Pair<Int, Int>, AlertKind>> = models
 
     companion object {
+        private const val TAG = "CameraAlertCatalog"
+        private const val AUTO_FILE = "camera_events_auto.json"
+
         @Volatile private var cached: AlertCatalog? = null
+        @Volatile private var refreshing = false
 
         fun load(context: Context): AlertCatalog {
             cached?.let { return it }
-            val text = context.assets.open("camera_events.json").bufferedReader().use { it.readText() }
-            return parse(text).also { cached = it }
+            synchronized(this) {
+                cached?.let { return it }
+                val base = parse(
+                    context.assets.open("camera_events.json").bufferedReader().use { it.readText() },
+                )
+                val auto = runCatching { File(context.filesDir, AUTO_FILE).readText() }.getOrNull()
+                val merged = base.snapshot().toMutableMap()
+                auto?.let {
+                    val parsed = runCatching { parse(it) }.getOrNull()
+                    parsed?.snapshot()?.forEach { (model, events) ->
+                        merged.putIfAbsent(model, events)
+                    }
+                    if (parsed != null) Log.i(TAG, "auto cache: ${parsed.snapshot().size} models")
+                }
+                return AlertCatalog(merged).also { cached = it }
+            }
+        }
+
+        /**
+         * Fetches the MIoT spec for models that are not in the asset or the cache. Call on a
+         * background thread: MQTT starts immediately and later events use the completed map.
+         */
+        fun refresh(context: Context, cameraModels: Collection<String>) {
+            if (refreshing) return
+            val catalog = load(context)
+            val missing = cameraModels.map { it.trim() }
+                .filter { it.isNotEmpty() && !catalog.hasModel(it) }
+                .distinct()
+            if (missing.isEmpty()) return
+            refreshing = true
+            try {
+                val added = mutableMapOf<String, Map<Pair<Int, Int>, AlertKind>>()
+                for (model in missing) {
+                    val events = fetchSpec(model) ?: continue
+                    catalog.put(model, events)
+                    added[model] = events
+                }
+                if (added.isNotEmpty()) saveAuto(context, added)
+            } finally {
+                refreshing = false
+            }
         }
 
         fun parse(text: String): AlertCatalog {
@@ -56,6 +117,88 @@ class AlertCatalog private constructor(
                 result[model] = map
             }
             return AlertCatalog(result)
+        }
+
+        private fun fetchSpec(model: String): Map<Pair<Int, Int>, AlertKind>? {
+            val connection = try {
+                URL("https://home.miot-spec.com/api/spec/$model").openConnection() as HttpURLConnection
+            } catch (e: Exception) {
+                return null
+            }
+            return try {
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 6_000
+                connection.readTimeout = 6_000
+                connection.setRequestProperty("User-Agent", "xiaomi-cam/android")
+                if (connection.responseCode != 200) return null
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val out = parseAutoEvents(body) ?: return null
+                Log.i(TAG, "auto catalog $model: ${out.size} events")
+                out
+            } catch (e: Exception) {
+                Log.w(TAG, "auto catalog $model failed", e)
+                null
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        /** Maps the events of the public MIoT spec; null when the model has no spec. */
+        fun parseAutoEvents(text: String): Map<Pair<Int, Int>, AlertKind>? {
+            val json = JSONObject(text)
+            if (json.optJSONObject("spec")?.optBoolean("available", false) != true) return null
+            val services = json.optJSONArray("services") ?: return null
+            val out = mutableMapOf<Pair<Int, Int>, AlertKind>()
+            for (i in 0 until services.length()) {
+                val service = services.optJSONObject(i) ?: continue
+                val siid = service.optInt("iid", -1)
+                val events = service.optJSONArray("events") ?: continue
+                for (j in 0 until events.length()) {
+                    val event = events.optJSONObject(j) ?: continue
+                    val eiid = event.optInt("iid", -1)
+                    val kind = kindOfType(event.optString("type")) ?: continue
+                    if (siid >= 0 && eiid >= 0) out[siid to eiid] = kind
+                }
+            }
+            return out
+        }
+
+        private fun kindOfType(type: String): AlertKind? = when (type) {
+            "detected-babycry-event" -> AlertKind.BabyCry
+            "object-motion" -> AlertKind.Motion
+            "someone-appeared" -> AlertKind.Person
+            "abnormal-sound", "louder-sound" -> AlertKind.LoudSound
+            "pet-appeared" -> AlertKind.Pet
+            else -> null
+        }
+
+        private fun saveAuto(
+            context: Context,
+            added: Map<String, Map<Pair<Int, Int>, AlertKind>>,
+        ) {
+            val file = File(context.filesDir, AUTO_FILE)
+            val root = runCatching { JSONObject(file.readText()) }.getOrElse { JSONObject() }
+            val models = root.optJSONObject("models") ?: JSONObject().also { root.put("models", it) }
+            added.forEach { (model, events) ->
+                val array = JSONArray()
+                events.forEach { (key, kind) ->
+                    array.put(
+                        JSONObject()
+                            .put("siid", key.first)
+                            .put("eiid", key.second)
+                            .put("kind", kind.key),
+                    )
+                }
+                models.put(model, JSONObject().put("events", array))
+            }
+            runCatching {
+                val tmp = File(context.filesDir, "$AUTO_FILE.tmp")
+                tmp.writeText(root.toString())
+                if (!tmp.renameTo(file)) {
+                    file.writeText(root.toString())
+                    tmp.delete()
+                }
+            }.onFailure { Log.w(TAG, "cannot save auto catalog", it) }
         }
     }
 }

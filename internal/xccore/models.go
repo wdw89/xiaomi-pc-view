@@ -1,5 +1,16 @@
 package xccore
 
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
 // Camera models. The app speaks the MIoT property ids and values of isa.camera.700sa
 // (backend.go Prop*, nightmode.go, presets.go); a ModelSpec maps them to another model's
 // spec, so supporting another model is one entry in modelSpecs. GetProps / SetProp
@@ -19,7 +30,19 @@ type ModelSpec struct {
 	// PanTilt - pan/tilt with the MISS motor command (0x112, operation 1-4, stop -1001)
 	// on a model without the motor position property (no camera points then).
 	PanTilt bool
+	// Auto - built from https://home.miot-spec.com/api/spec/<model> because the model was
+	// not in modelSpecs. Only PanTilt is read from it for now.
+	Auto bool
 }
+
+var (
+	autoMu       sync.Mutex
+	autoSaveMu   sync.Mutex
+	autoSpecs    sync.Map // model -> *ModelSpec
+	autoFailed   sync.Map // model -> time.Time
+	autoLoadOnce sync.Once
+	modelSpecDir string // the app's files dir, set by Start
+)
 
 var hualaiSpec = &ModelSpec{} // the 700sa ids as they are
 
@@ -66,8 +89,144 @@ var (
 var modelOnly = map[propID]bool{{2, 5}: true, {2, 6}: true}
 
 // SpecForModel returns the spec of a camera model (nil - not supported: video only).
+// A model not in modelSpecs is looked up in the public MIoT spec once; the result is kept
+// for the process, and a failed lookup is retried after a few minutes rather than on every
+// control. Only the pan/tilt capability is taken from the automatic spec for now.
 func SpecForModel(model string) *ModelSpec {
-	return modelSpecs[model]
+	if model == "" {
+		return nil
+	}
+	if s := modelSpecs[model]; s != nil {
+		return s
+	}
+	autoLoadOnce.Do(loadAutoSpecs)
+	if v, ok := autoSpecs.Load(model); ok {
+		return v.(*ModelSpec)
+	}
+	if t, ok := autoFailed.Load(model); ok && time.Since(t.(time.Time)) < 10*time.Minute {
+		return nil
+	}
+	return fetchModelSpec(model)
+}
+
+func fetchModelSpec(model string) *ModelSpec {
+	autoMu.Lock()
+	defer autoMu.Unlock()
+	if v, ok := autoSpecs.Load(model); ok {
+		return v.(*ModelSpec)
+	}
+	req, err := http.NewRequest(http.MethodGet, "https://home.miot-spec.com/api/spec/"+url.PathEscape(model), nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("User-Agent", "xiaomi-cam/android")
+	client := &http.Client{Timeout: 6 * time.Second}
+	res, err := client.Do(req)
+	if err != nil {
+		autoFailed.Store(model, time.Now())
+		return nil
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		autoFailed.Store(model, time.Now())
+		return nil
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	if err != nil {
+		autoFailed.Store(model, time.Now())
+		return nil
+	}
+	spec := parseAutoSpec(body)
+	if spec == nil {
+		autoFailed.Store(model, time.Now())
+		return nil
+	}
+	autoSpecs.Store(model, spec)
+	saveAutoSpec(model, spec.PanTilt)
+	return spec
+}
+
+func autoSpecFile() string {
+	if modelSpecDir == "" {
+		return ""
+	}
+	return filepath.Join(modelSpecDir, "model_specs.json")
+}
+
+func loadAutoSpecs() {
+	path := autoSpecFile()
+	if path == "" {
+		return
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var saved map[string]struct {
+		PanTilt bool `json:"pan_tilt"`
+	}
+	if json.Unmarshal(body, &saved) != nil {
+		return
+	}
+	for model, s := range saved {
+		autoSpecs.Store(model, &ModelSpec{Props: map[propID]propID{}, PanTilt: s.PanTilt, Auto: true})
+	}
+}
+
+func saveAutoSpec(model string, ptz bool) {
+	path := autoSpecFile()
+	if path == "" {
+		return
+	}
+	autoSaveMu.Lock()
+	defer autoSaveMu.Unlock()
+	saved := map[string]struct {
+		PanTilt bool `json:"pan_tilt"`
+	}{}
+	if body, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(body, &saved)
+	}
+	saved[model] = struct {
+		PanTilt bool `json:"pan_tilt"`
+	}{PanTilt: ptz}
+	body, err := json.Marshal(saved)
+	if err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err = os.WriteFile(tmp, body, 0o600); err == nil {
+		_ = os.Rename(tmp, path)
+	}
+}
+
+// parseAutoSpec reads the service list of the public MIoT spec. A ptz-camera property means
+// the camera can be moved with the MISS motor command; the other 700sa property ids stay
+// unmapped, so no wrong control is shown.
+func parseAutoSpec(body []byte) *ModelSpec {
+	var data struct {
+		Spec struct {
+			Available bool `json:"available"`
+		} `json:"spec"`
+		Services []struct {
+			IID        int `json:"iid"`
+			Properties []struct {
+				IID  int    `json:"iid"`
+				Type string `json:"type"`
+			} `json:"properties"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(body, &data); err != nil || !data.Spec.Available || len(data.Services) == 0 {
+		return nil
+	}
+	ptz := false
+	for _, service := range data.Services {
+		for _, p := range service.Properties {
+			if p.Type == "ptz-camera" {
+				ptz = true
+			}
+		}
+	}
+	return &ModelSpec{Props: map[propID]propID{}, PanTilt: ptz, Auto: true}
 }
 
 func specOf(src string) *ModelSpec {

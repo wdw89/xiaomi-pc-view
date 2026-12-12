@@ -78,12 +78,15 @@ grant with `appops set ... SYSTEM_ALERT_WINDOW allow`), but the notification flo
 
 ## Limits
 
-- The catalog currently covers the C700 China (`chuangmi.camera.81ac1`), the C700 global
-  (`chuangmi.camera.081ae2`) and the 4C 3.5K / C302 (`xiaomi.camera.c302`, `.c302n`). The C302
-  reports baby cry as `8/1`, but the Chinese 4C 3.5K spec also exposes only abnormal sound
-  (`8/18`) and no baby-cry switch; on that model enable **Loud sound** (or use the C700 for
-  baby cry). Other models can still be watched; their events are logged and ignored until
-  their ids are added to the asset.
+- The catalog starts with `assets/camera_events.json` and is completed at runtime from
+  `https://home.miot-spec.com/api/spec/<model>` for a model that is not listed there. The
+  fetched map is cached in the app's files, so later starts work offline. The first lookup
+  needs network; if it fails, the model still streams, but its events stay unknown until the
+  next attempt. A model's baby-cry support depends on its own spec: if it only reports
+  abnormal sound, enable **Loud sound** for that camera.
+- PTZ follows the same idea: a model not in the built-in `modelSpecs` gets its `ptz-camera`
+  property read from the public spec; the result is cached in `model_specs.json`. Without the
+  property (or while offline), the camera stays video-only until the next attempt.
 - The camera's own "Baby cry" switch must be on in Mi Home, and its alarm interval
   (3/5/10/30 minutes) throttles events at the device.
 - The OAuth token is per region. With cameras in more than one region, authorize the region of

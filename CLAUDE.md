@@ -408,6 +408,19 @@ Kraków Zakole Wisły (krakow2), Kasprowy Wierch, Białystok, Zamość, Łeba, K
   on the Switch with both cameras: the D-pad at bottom left and left/right swipes moved the
   real C700 and 4C 3.5K (reverse swipes restored the views). The 4C 3.5K's `ptz-camera` is
   2.2 in its Mi Home spec; the motor still uses the same CS2 four-way command.
+- Automatic model support (2026-12-12): `SpecForModel` falls back to
+  `https://home.miot-spec.com/api/spec/<model>` for a model not in `modelSpecs`, reads only
+  `ptz-camera` (empty `Props`, `PanTilt`), and caches the result in
+  `<files>/model_specs.json`; a failed lookup is retried after 10 min. `caps.go` no longer
+  caches the nil-spec video-only result, so a later successful lookup can show the pad. On
+  the alert side `AlertCatalog.refresh` fetches the same spec for models not in the asset,
+  maps event `type` names (`detected-babycry-event`, `object-motion`, `someone-appeared`,
+  `abnormal-sound`/`louder-sound`, `pet-appeared`) and caches them in
+  `<files>/camera_events_auto.json`; the fetch runs after MQTT starts, so unknown models from
+  the first events are logged as unknown. Unit tests: `TestParseAutoSpec`,
+  `AlertCatalogTest` (JVM). Tested the Go lookup on the host with `xiaomi.camera.c300`, and
+  the cache/load + D-pad on an Android TV emulator; the emulator has no DNS for the spec
+  host, so the live fetch itself was not exercised there.
 - Tested on the Pixel Tablet API 35 emulator: notification permission, foreground-service
   notification, test notification, service restart after reboot, and the live overlay over
   another app. The emulator cannot reach `account.xiaomi.com` (the QR screen shows its

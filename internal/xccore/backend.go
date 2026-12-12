@@ -57,6 +57,7 @@ func Start(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	modelSpecDir = dir
 	cfg := filepath.Join(dir, "go2rtc.yaml")
 	if _, err := os.Stat(cfg); errors.Is(err, os.ErrNotExist) {
 		if err = os.WriteFile(cfg, []byte(defaultConfig), 0o600); err != nil {
