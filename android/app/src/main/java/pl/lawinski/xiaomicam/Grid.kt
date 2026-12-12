@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,7 +51,13 @@ import androidx.compose.ui.unit.dp
 // (or OK on the remote) opens the camera alone. Columns: upright phone 1-2, landscape /
 // TV / car radio 2-3.
 @Composable
-fun GridScreen(cameras: List<Camera>, onOpen: (Camera) -> Unit, onSingle: () -> Unit, onMenu: () -> Unit) {
+fun GridScreen(
+    cameras: List<Camera>,
+    onOpen: (Camera) -> Unit,
+    onSingle: () -> Unit,
+    onMenu: () -> Unit,
+    onAlerts: () -> Unit,
+) {
     val s = strings()
     BoxWithConstraints(
         Modifier
@@ -75,6 +82,9 @@ fun GridScreen(cameras: List<Camera>, onOpen: (Camera) -> Unit, onSingle: () -> 
                 Spacer(Modifier.weight(1f))
                 CompositionLocalPill {
                     XcButton(onClick = onSingle, icon = Icons.Rounded.Videocam, label = s.oneCamera)
+                }
+                CompositionLocalPill {
+                    XcButton(onClick = onAlerts, icon = Icons.Rounded.Notifications, label = s.alerts)
                 }
                 CompositionLocalPill {
                     XcButton(onClick = onMenu, icon = Icons.Rounded.MoreVert, label = s.menu)

@@ -8,6 +8,11 @@
     <!-- the cameras for other apps in the background (Server.kt, off by default) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- camera alerts: a persistent foreground service and a high-priority event notification -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- the small live window over other apps (the notification is the fallback) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- one APK for phones, car radios and Android TV (NVIDIA Shield) -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -84,6 +89,37 @@
                 <action android:name="pl.lawinski.xiaomicam.action.WAKE_SERVER" />
             </intent-filter>
         </receiver>
+
+        <!-- camera alerts: the Xiaomi cloud MQTT listener and its persistent notification -->
+        <service
+            android:name=".AlertService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Xiaomi camera event listener (MQTT) and notifications" />
+        </service>
+
+        <receiver
+            android:name=".AlertReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".AlertQrActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.XiaomiCam" />
+
+        <activity
+            android:name=".AlertAuthActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.XiaomiCam" />
 
         <!-- camera control for the car launcher Kokpit F11 (Control.kt checks the calling package) -->
         <provider

@@ -372,3 +372,45 @@ Kraków Zakole Wisły (krakow2), Kasprowy Wierch, Białystok, Zamość, Łeba, K
 - Real tests of Telegram, e-mail SMTP, Slack, LM Studio/Ollama,
   Claude provider (no keys); a second real camera for the grid.
 - CS2 server list hardcoded for EU (`&servers=` param for other regions).
+
+## Android camera alerts (2026-12-11, uncommitted)
+
+- The Android app now has Xiaomi cloud MQTT alerts: `AlertService` (`specialUse` foreground
+  service, ongoing notification), `AlertMqtt` (Paho MQTT v5), `AlertAuth` (OAuth token store,
+  Android Keystore), `AlertQrLogin`/`AlertQrActivity` (native QR sign-in) and
+  `AlertAuthActivity` (WebView for the one-time consent page and the password fallback).
+  `AlertEvents` has the event catalog/policy; `assets/camera_events.json` is the C700/C302
+  catalog. `AlertPopup` is the live `TYPE_APPLICATION_OVERLAY` window; it falls back to a
+  notification when the screen is off or `SYSTEM_ALERT_WINDOW` is missing. The Alerts screen
+  has the per-event-kind switches and the cooldown (30 s / 1 / 2 / 5 min, the same four
+  choices as Aerial; `AlertPrefs.cooldownSeconds`).
+- `mobile.Cameras()` now includes `did`, `model`, `region` and `account` so the app can
+  subscribe without a second camera list. Rebuild the AAR after changing `mobile/`.
+- Alerts are off until Menu → Camera alerts is turned on. The Mi Home login of the camera is
+  separate from the Xiaomi Home Assistant OAuth of the alerts (the two tokens cannot be
+  exchanged; Aerial proved it).
+- Paho v5 loads `JSR47Logger` by class name. R8 strips it without the keeps in
+  `android/app/proguard-rules.pro` and MQTT then fails with "Error locating the logging class";
+  keep `org.eclipse.paho.**` and the logging members there.
+- Only one `CameraMqttClient` may run: two clients with the same client id make the broker
+  disconnect each other (RC 142) and Paho reconnects in a loop. `AlertService.clientJob` owns
+  the single client.
+- Tested on the Switch OLED (Android 15, `xiaomi.camera.c302` 4C 3.5K and
+  `chuangmi.camera.81ac1` C700): the MQTT subscription stays connected (one `subscribed` line,
+  a real `8/4` motion was logged as unknown before the C302 catalog was added), the C700 live
+  popup over the app shows the real camera, and `SYSTEM_ALERT_WINDOW`/notification permissions
+  work. A real baby-cry event was not triggered; the C302 CN spec does not list a baby-cry
+  switch (only abnormal sound 8/18), the C700 does (8/7).
+- PTZ on the C700 and the 4C 3.5K: `modelSpecs` has `chuangmi.camera.81ac1` / `081ae2` and
+  `xiaomi.camera.c302` / `c302n` with empty `Props` and `PanTilt: true`, so `CameraCaps`
+  exposes PTZ without asking for 700sa properties. The existing swipe on the picture and the
+  virtual D-pad (`PtzPad`) then appear; the alert popup also accepts a drag for PTZ. Verified
+  on the Switch with both cameras: the D-pad at bottom left and left/right swipes moved the
+  real C700 and 4C 3.5K (reverse swipes restored the views). The 4C 3.5K's `ptz-camera` is
+  2.2 in its Mi Home spec; the motor still uses the same CS2 four-way command.
+- Tested on the Pixel Tablet API 35 emulator: notification permission, foreground-service
+  notification, test notification, service restart after reboot, and the live overlay over
+  another app. The emulator cannot reach `account.xiaomi.com` (the QR screen shows its
+  failure/retry state).
+- No root required. On a rooted tablet the optional `pm grant` / `deviceidle whitelist` /
+  standby-bucket commands are in `docs/alerts.md`.

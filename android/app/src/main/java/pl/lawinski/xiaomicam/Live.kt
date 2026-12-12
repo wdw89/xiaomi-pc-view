@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -124,6 +125,12 @@ fun LiveScreen(
         }
     }
 
+    DisposableEffect(camera.name) {
+        AppForeground.liveCamera = camera.name
+        onDispose {
+            if (AppForeground.liveCamera == camera.name) AppForeground.liveCamera = ""
+        }
+    }
     LaunchedEffect(camera.name) {
         qualities = Core.qualities(camera.name)
         ready = true

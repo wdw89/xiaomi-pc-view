@@ -1,0 +1,38 @@
+{
+  "models": {
+    "chuangmi.camera.81ac1": {
+      "events": [
+        {"siid": 8, "eiid": 7, "kind": "baby_cry"},
+        {"siid": 8, "eiid": 10, "kind": "motion"},
+        {"siid": 8, "eiid": 2, "kind": "person"},
+        {"siid": 8, "eiid": 11, "kind": "loud"},
+        {"siid": 8, "eiid": 6, "kind": "pet"}
+      ]
+    },
+    "chuangmi.camera.081ae2": {
+      "events": [
+        {"siid": 8, "eiid": 1, "kind": "baby_cry"}
+      ]
+    },
+    "xiaomi.camera.c302": {
+      "events": [
+        {"siid": 8, "eiid": 1, "kind": "baby_cry"},
+        {"siid": 8, "eiid": 3, "kind": "pet"},
+        {"siid": 8, "eiid": 4, "kind": "motion"},
+        {"siid": 8, "eiid": 5, "kind": "person"},
+        {"siid": 8, "eiid": 16, "kind": "loud"},
+        {"siid": 8, "eiid": 18, "kind": "loud"}
+      ]
+    },
+    "xiaomi.camera.c302n": {
+      "events": [
+        {"siid": 8, "eiid": 1, "kind": "baby_cry"},
+        {"siid": 8, "eiid": 3, "kind": "pet"},
+        {"siid": 8, "eiid": 4, "kind": "motion"},
+        {"siid": 8, "eiid": 5, "kind": "person"},
+        {"siid": 8, "eiid": 16, "kind": "loud"},
+        {"siid": 8, "eiid": 18, "kind": "loud"}
+      ]
+    }
+  }
+}

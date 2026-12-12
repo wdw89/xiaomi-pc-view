@@ -11,7 +11,15 @@ import pl.lawinski.xiaomicam.core.mobile.Mobile
 // Xiaomi camera protocol. Every call may talk to the Xiaomi cloud or the camera, so all of
 // them run on the IO dispatcher; lists come as JSON.
 
-data class Camera(val name: String, val info: String, val xiaomi: Boolean)
+data class Camera(
+    val name: String,
+    val info: String,
+    val xiaomi: Boolean,
+    val did: String = "",
+    val model: String = "",
+    val region: String = "",
+    val account: String = "",
+)
 
 data class Caps(
     val ptz: Boolean, val zoom: Boolean, val light: Boolean, val siren: Boolean,
@@ -69,7 +77,10 @@ object Core {
 
     suspend fun cameras(): List<Camera> = io {
         JSONArray(Mobile.cameras()).objects().map {
-            Camera(it.getString("name"), it.optString("info"), it.optBoolean("xiaomi"))
+            Camera(
+                it.getString("name"), it.optString("info"), it.optBoolean("xiaomi"),
+                it.optString("did"), it.optString("model"), it.optString("region"), it.optString("account"),
+            )
         }
     }
 

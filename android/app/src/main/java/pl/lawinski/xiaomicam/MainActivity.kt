@@ -1,8 +1,10 @@
 package pl.lawinski.xiaomicam
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -63,7 +66,33 @@ class MainActivity : ComponentActivity() {
         }
         val tv = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         if (savedInstanceState == null) onIntent(intent)
-        setContent { XcTheme { AppRoot(tv, open.value) } }
+        if (AlertPrefs.enabled(this)) AlertService.start(this)
+        setContent { XcTheme { AppRoot(tv, open.value, ::requestNotifications) } }
+    }
+
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        // The service may have started while the dialog was open; post its ongoing notification
+        // again now that the system allows it.
+        if (granted) AlertService.reload(this)
+    }
+
+    /** Android 13+: without this the foreground service runs, but its notifications stay hidden. */
+    private fun requestNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppForeground.visible = true
+    }
+
+    override fun onPause() {
+        AppForeground.visible = false
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -78,7 +107,7 @@ class MainActivity : ComponentActivity() {
 
 class OpenCamera(val name: String)
 
-private enum class Screen { LOADING, LIVE, GRID, WELCOME, LOGIN, DEVICES, IP, PICK, MENU }
+private enum class Screen { LOADING, LIVE, GRID, WELCOME, LOGIN, DEVICES, IP, PICK, MENU, ALERTS }
 
 const val PREFS = "xiaomi-cam"
 const val PREF_SOUND = "sound" // the sound of the live view is on
@@ -87,7 +116,7 @@ private const val PREF_GRID = "grid" // the grid was shown last
 
 @OptIn(ExperimentalComposeUiApi::class) // focusProperties.enter
 @Composable
-private fun AppRoot(tv: Boolean, open: OpenCamera?) {
+private fun AppRoot(tv: Boolean, open: OpenCamera?, onRequestNotifications: () -> Unit) {
     val s = strings()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -148,7 +177,7 @@ private fun AppRoot(tv: Boolean, open: OpenCamera?) {
     val back = {
         screen = when {
             !hasCameras -> Screen.WELCOME
-            screen == Screen.MENU || screen == Screen.PICK -> base
+            screen == Screen.MENU || screen == Screen.PICK || screen == Screen.ALERTS -> base
             prefs.getBoolean(PREF_GRID, false) && cameras.size > 1 -> Screen.GRID
             else -> Screen.LIVE
         }
@@ -184,6 +213,7 @@ private fun AppRoot(tv: Boolean, open: OpenCamera?) {
                 },
                 onSingle = { showGrid(false) },
                 onMenu = { screen = Screen.MENU },
+                onAlerts = { screen = Screen.ALERTS },
             )
         }
     }
@@ -208,6 +238,11 @@ private fun AppRoot(tv: Boolean, open: OpenCamera?) {
             base = Screen.LIVE
             screen = Screen.LIVE
         }
+        Screen.ALERTS -> AlertsScreen(
+            cameras = cameras,
+            onClose = back,
+            onRequestNotifications = onRequestNotifications,
+        )
         Screen.MENU -> selected?.let { cam ->
             MenuScreen(
                 camera = cam,
@@ -217,6 +252,7 @@ private fun AppRoot(tv: Boolean, open: OpenCamera?) {
                     prefs.edit().remove(PREF_CAMERA).apply()
                     reload()
                 },
+                onAlerts = { screen = Screen.ALERTS },
                 onClose = back,
             )
         } ?: run { screen = Screen.WELCOME }
@@ -247,6 +283,7 @@ private fun MenuScreen(
     onAdd: () -> Unit,
     onRenamed: (String) -> Unit,
     onRemoved: () -> Unit,
+    onAlerts: () -> Unit,
     onClose: () -> Unit,
 ) {
     val s = strings()
@@ -297,6 +334,7 @@ private fun MenuScreen(
                 BigButton(s.addCamera, Icons.Rounded.Add, onClick = onAdd)
                 BigButton(s.rename, Icons.Rounded.Edit) { renaming = true }
                 BigButton(s.remove, Icons.Rounded.Delete) { removing = true }
+                BigButton(s.alerts, Icons.Rounded.Notifications, onClick = onAlerts)
                 BigButton(if (server) s.serverOn else s.serverOff, Icons.Rounded.Cast) {
                     server = !server
                     Server.setEnabled(context, server)

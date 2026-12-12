@@ -74,6 +74,11 @@ android {
 dependencies {
     implementation(files("libs/xccore.aar"))
 
+    // Xiaomi cloud MQTT for camera alerts (the same client Aerial uses).
+    implementation("org.eclipse.paho:org.eclipse.paho.mqttv5.client:1.2.5")
+    // The native QR sign-in draws the Xiaomi login URL as a QR code.
+    implementation("com.google.zxing:core:3.5.3")
+
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

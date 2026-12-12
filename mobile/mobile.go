@@ -47,18 +47,28 @@ func toJSON(v any) string {
 // --- cameras
 
 type camera struct {
-	Name   string `json:"name"`
-	Info   string `json:"info"`
-	Xiaomi bool   `json:"xiaomi"`
+	Name    string `json:"name"`
+	Info    string `json:"info"`
+	Xiaomi  bool   `json:"xiaomi"`
+	Did     string `json:"did,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Region  string `json:"region,omitempty"`
+	Account string `json:"account,omitempty"`
 }
 
-// Cameras returns [{"name","info","xiaomi"}].
+// Cameras returns [{"name","info","xiaomi","did","model","region","account"}]. The Xiaomi
+// fields let the Android app subscribe to the cloud events of the camera (alert notifications).
 func Cameras() string {
 	list := []camera{}
 	for _, n := range xccore.CameraNames() {
 		c := camera{Name: n}
 		if src := xccore.CameraSource(n); src != "" {
 			c.Xiaomi, c.Info = true, xccore.SourceParam(src, "model")
+			c.Did, c.Model = xccore.SourceParam(src, "did"), c.Info
+			if u, err := url.Parse(src); err == nil && u.User != nil {
+				c.Account = u.User.Username()
+				c.Region, _ = u.User.Password()
+			}
 		} else if ip := xccore.IPCam(n); ip != nil {
 			if u, err := url.Parse(ip.Main); err == nil {
 				c.Info = strings.ToUpper(ip.Kind) + " " + u.Hostname()

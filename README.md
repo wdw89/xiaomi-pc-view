@@ -284,8 +284,9 @@ with a debug key: Android asks to confirm the install.
 - The video stops when the app is in the background (the camera takes one session at a
   time, so the PC app can connect meanwhile).
 
-Not in the Android app: the siren, SD card history, camera events, recording, AI tasks, notifications,
-the MCP server and the HTTP API.
+Not in the Android app: the siren, SD card history, the camera events history, recording, AI tasks,
+the MCP server and the HTTP API. Cloud event **notifications and a small live popup** are available
+(Menu → Camera alerts; see `docs/alerts.md`).
 
 Build: `make apk VERSION=vX.Y.Z` (needs JDK 17, Android SDK + NDK and gomobile, see
 `Makefile`).

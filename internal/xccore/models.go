@@ -28,6 +28,16 @@ var modelSpecs = map[string]*ModelSpec{
 	"isa.camera.hlzoom": hualaiSpec, // CW400 Pro
 	"isa.camera.hlc8":   hualaiSpec, // CW400
 
+	// Xiaomi C700 (4K, chuangmi.camera.81ac1 China / 081ae2 global) and 4C 3.5K
+	// (xiaomi.camera.c302 China / c302n global): the pan/tilt motor is the MISS command, like
+	// the Hualai family, but the other 700sa property ids don't apply. Empty Props hides them;
+	// PanTilt shows the pad and enables the swipe. The 4C 3.5K's Mi Home spec has ptz-camera
+	// (2.2); it moves with the same CS2 four-way command.
+	"chuangmi.camera.81ac1":  {Props: map[propID]propID{}, PanTilt: true},
+	"chuangmi.camera.081ae2": {Props: map[propID]propID{}, PanTilt: true},
+	"xiaomi.camera.c302":     {Props: map[propID]propID{}, PanTilt: true},
+	"xiaomi.camera.c302n":    {Props: map[propID]propID{}, PanTilt: true},
+
 	// Mi 360° Home Security Camera 2K / C200
 	// https://home.miot-spec.com/spec/chuangmi.camera.046c04 – no spotlight, siren, zoom or
 	// camera points; night-shot 2.3 is 0 on, 1 off, 2 auto (infrared).
